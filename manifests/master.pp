@@ -17,13 +17,14 @@
 #
 # @param node_definitions
 #
-#   A hash of node definitions used by create_resources to make static
-#   node definitions.
+#   A hash of node definitions used to create static
+#   **munin::master::node_definition** resources.
 #
 # @param host_name
 #
 #   A host name for this munin master, matched with
-#   munin::node::mastername for collecting nodes. Defaults to $::fqdn
+#   munin::node::mastername for collecting nodes. Defaults to the
+#   trusted certname of the master.
 #
 #   This is used for collecting **munin::master::node_definition**
 #   resources exported by nodes using the **munin::node** class.
@@ -113,7 +114,7 @@
 #   Extra lines of config to put in munin.conf.
 #
 class munin::master (
-  Hash                                             $node_definitions,
+  Hash[String, Hash]                               $node_definitions,
   Enum['cgi', 'cron']                              $graph_strategy,
   Enum['cgi', 'cron']                              $html_strategy,
   Stdlib::Absolutepath                             $config_root,
@@ -142,8 +143,14 @@ class munin::master (
     require => Package[$package_name],
   }
 
+  file { $config_root:
+    ensure => directory,
+    mode   => '0755',
+  }
+
   file { "${config_root}/munin.conf":
     content => template('munin/munin.conf.erb'),
+    require => [Package[$package_name], File[$config_root]],
   }
 
   file { "${config_root}/munin-conf.d":
@@ -151,6 +158,8 @@ class munin::master (
     recurse => true,
     purge   => true,
     force   => true,
+    mode    => '0755',
+    require => [Package[$package_name], File[$config_root]],
   }
 
   unless ($collect_nodes == 'disabled') {
@@ -161,7 +170,14 @@ class munin::master (
   }
 
   # Create static node definitions
-  if $node_definitions {
-    create_resources(munin::master::node_definition, $node_definitions, {})
+  $node_defaults = {
+    'config_root' => $config_root,
+    'file_group'  => $file_group,
+  }
+  $node_definitions.each |String $node_name, Hash $node_params| {
+    munin::master::node_definition { $node_name:
+      *            => $node_defaults + $node_params,
+      require_file => "${config_root}/munin-conf.d",
+    }
   }
 }

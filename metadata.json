@@ -1,92 +1,55 @@
 {
-  "name": "ssm-munin",
-  "version": "0.5.0",
-  "author": "ssm",
+  "name": "ghstwhl-munin",
+  "version": "1.0.0",
+  "author": "ghstwhl",
   "summary": "Configure munin master, node and plugins",
   "license": "Apache-2.0",
-  "source": "https://github.com/ssm/ssm-munin",
-  "project_page": "https://github.com/ssm/ssm-munin",
-  "issues_url": "https://github.com/ssm/ssm-munin/issues",
+  "source": "https://github.com/ghstwhl/ghstwhl-munin",
+  "project_page": "https://github.com/ghstwhl/ghstwhl-munin",
+  "issues_url": "https://github.com/ghstwhl/ghstwhl-munin/issues",
   "dependencies": [
     {
       "name": "puppetlabs/stdlib",
-      "version_requirement": ">= 4.25.0 < 10.0.0"
+      "version_requirement": ">= 9.0.0 < 11.0.0"
     }
   ],
   "operatingsystem_support": [
     {
-      "operatingsystem": "Archlinux",
+      "operatingsystem": "Ubuntu",
       "operatingsystemrelease": [
-        "4"
-      ]
-    },
-    {
-      "operatingsystem": "CentOS",
-      "operatingsystemrelease": [
-        "7",
-        "8"
+        "24.04",
+        "26.04"
       ]
     },
     {
       "operatingsystem": "Debian",
-      "operatingsystemrelease": [
-        "8",
-        "9",
-        "10",
-        "11",
-        "12"
-      ]
-    },
-    {
-      "operatingsystem": "OracleLinux",
-      "operatingsystemrelease": [
-        "7",
-        "8"
-      ]
-    },
-    {
-      "operatingsystem": "RedHat",
-      "operatingsystemrelease": [
-        "7",
-        "8",
-        "9"
-      ]
-    },
-    {
-      "operatingsystem": "Scientific",
-      "operatingsystemrelease": [
-        "7"
-      ]
-    },
-    {
-      "operatingsystem": "SmartOS"
-    },
-    {
-      "operatingsystem": "Ubuntu",
-      "operatingsystemrelease": [
-        "16.04",
-        "18.04",
-        "20.04"
-      ]
-    },
-    {
-      "operatingsystem": "FreeBSD",
       "operatingsystemrelease": [
         "12",
         "13"
       ]
     },
     {
-      "operatingsystem": "DragonFly"
+      "operatingsystem": "FreeBSD",
+      "operatingsystemrelease": [
+        "14",
+        "15"
+      ]
     },
     {
-      "operatingsystem": "OpenBSD"
+      "operatingsystem": "Archlinux"
+    },
+    {
+      "operatingsystem": "DragonFly",
+      "operatingsystemrelease": [
+        "6.2",
+        "6.4"
+      ]
     }
   ],
   "requirements": [
     {
       "name": "puppet",
-      "version_requirement": ">= 4.10.0 < 9.0.0"
+      "version_requirement": ">= 8.0.0 < 10.0.0"
     }
   ],
   "tags": [

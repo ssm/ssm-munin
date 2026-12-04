@@ -74,17 +74,18 @@ The following parameters are available in the `munin::master` class:
 
 ##### <a name="-munin--master--node_definitions"></a>`node_definitions`
 
-Data type: `Hash`
+Data type: `Hash[String, Hash]`
 
-A hash of node definitions used by create_resources to make static
-node definitions.
+A hash of node definitions used to create static
+**munin::master::node_definition** resources.
 
 ##### <a name="-munin--master--host_name"></a>`host_name`
 
 Data type: `Stdlib::Host`
 
 A host name for this munin master, matched with
-munin::node::mastername for collecting nodes. Defaults to $::fqdn
+munin::node::mastername for collecting nodes. Defaults to the
+trusted certname of the master.
 
 This is used for collecting **munin::master::node_definition**
 resources exported by nodes using the **munin::node** class.
@@ -208,10 +209,6 @@ Extra lines of config to put in munin.conf.
 Configure a munin node, and export configuration a munin master can
 collect.
 
-List of IPv4 and IPv6 addresses and networks to allow remote munin masters
-to connect. By default, the munin node only permits connections from
-the local host.
-
 * **See also**
   * http://guide.munin-monitoring.org/en/latest/
 
@@ -256,14 +253,16 @@ The following parameters are available in the `munin::node` class:
 * [`service_name`](#-munin--node--service_name)
 * [`service_ensure`](#-munin--node--service_ensure)
 * [`file_group`](#-munin--node--file_group)
-* [`timeout`](#-munin--node--timeout)
 * [`plugin_share_dir`](#-munin--node--plugin_share_dir)
+* [`timeout`](#-munin--node--timeout)
 
 ##### <a name="-munin--node--allow"></a>`allow`
 
-Data type: `Array`
+Data type: `Array[String]`
 
-
+List of IPv4 and IPv6 addresses and networks to allow remote munin
+masters to connect. By default, the munin node only permits
+connections from the local host (127.0.0.1 and ::1).
 
 ##### <a name="-munin--node--config_root"></a>`config_root`
 
@@ -273,7 +272,7 @@ Root directory for munin configuration.
 
 ##### <a name="-munin--node--nodeconfig"></a>`nodeconfig`
 
-Data type: `Array`
+Data type: `Array[String]`
 
 List of lines to append to the munin node configuration.
 
@@ -281,15 +280,15 @@ List of lines to append to the munin node configuration.
 
 Data type: `Stdlib::Host`
 
-The host name munin node identifies as. Defaults to the $::fqdn
-fact.
+The host name munin node identifies as. Defaults to the trusted
+certname of the node.
 
 ##### <a name="-munin--node--log_dir"></a>`log_dir`
 
 Data type: `Stdlib::Absolutepath`
 
 The log directory for the munin node process. Defaults change
-according to osfamily, see munin::params::node for details.
+according to osfamily, see the module data for details.
 
 ##### <a name="-munin--node--log_file"></a>`log_file`
 
@@ -344,7 +343,7 @@ to be collected by a node with **munin::master**.
 
 ##### <a name="-munin--node--masterconfig"></a>`masterconfig`
 
-Data type: `Array`
+Data type: `Array[String]`
 
 List of configuration lines to append to the munin master node
 definition.
@@ -376,9 +375,9 @@ to be collected by a node with **munin::master**.
 
 ##### <a name="-munin--node--plugins"></a>`plugins`
 
-Data type: `Hash`
+Data type: `Hash[String, Hash]`
 
-A hash used by create_resources to create munin::plugin instances.
+A hash used to create **munin::plugin** instances.
 
 ##### <a name="-munin--node--address"></a>`address`
 
@@ -423,6 +422,13 @@ Data type: `String`
 The UNIX group name owning the configuration files, log files,
 etc.
 
+##### <a name="-munin--node--plugin_share_dir"></a>`plugin_share_dir`
+
+Data type: `Stdlib::Absolutepath`
+
+Directory containing the packaged munin plugins. Used when
+**munin::plugin** creates links to packaged plugins.
+
 ##### <a name="-munin--node--timeout"></a>`timeout`
 
 Data type: `Optional[Integer[0]]`
@@ -430,13 +436,7 @@ Data type: `Optional[Integer[0]]`
 Set the global plugin runtime timeout for this node. Defaults to
 undef, which lets munin-node use its default of 10 seconds.
 
-Default value: `$munin::params::node::timeout`
-
-##### <a name="-munin--node--plugin_share_dir"></a>`plugin_share_dir`
-
-Data type: `Stdlib::Absolutepath`
-
-
+Default value: `undef`
 
 ## Defined types
 
@@ -491,6 +491,9 @@ The following parameters are available in the `munin::master::node_definition` d
 * [`address`](#-munin--master--node_definition--address)
 * [`mastername`](#-munin--master--node_definition--mastername)
 * [`config`](#-munin--master--node_definition--config)
+* [`config_root`](#-munin--master--node_definition--config_root)
+* [`file_group`](#-munin--master--node_definition--file_group)
+* [`require_file`](#-munin--master--node_definition--require_file)
 * [`fqn`](#-munin--master--node_definition--fqn)
 
 ##### <a name="-munin--master--node_definition--address"></a>`address`
@@ -505,8 +508,9 @@ ssh:// uri for munin-async node.
 Data type: `Optional[String]`
 
 The name of the munin master server which will collect the node
-definition. This is used when exporting and collecting
-**munin::master::node_definition** resources between hosts.
+definition. This parameter is retained for compatibility with
+exported resources; it does not affect the generated configuration
+file. Tagging is handled by **munin::node::export**.
 
 Default value: `''`
 
@@ -518,6 +522,37 @@ An array of configuration lines to be added to the node
 definition.
 
 Default value: `[]`
+
+##### <a name="-munin--master--node_definition--config_root"></a>`config_root`
+
+Data type: `Stdlib::Absolutepath`
+
+The root directory of the munin master configuration. Defaults to
+the value in the module data; **munin::master** passes its own
+value when creating static node definitions. Exported definitions
+are evaluated on the master and use the module data, so set
+`munin::master::config_root` in Hiera if you override it.
+
+Default value: `lookup('munin::master::config_root', Stdlib::Absolutepath)`
+
+##### <a name="-munin--master--node_definition--file_group"></a>`file_group`
+
+Data type: `String`
+
+The group name for the generated configuration file. Defaults to
+the value in the module data.
+
+Default value: `lookup('munin::master::file_group', String)`
+
+##### <a name="-munin--master--node_definition--require_file"></a>`require_file`
+
+Data type: `Optional[Stdlib::Absolutepath]`
+
+Path of a managed directory the generated file should depend on.
+**munin::master** uses this to order node definitions after
+`munin-conf.d`.
+
+Default value: `undef`
 
 ##### <a name="-munin--master--node_definition--fqn"></a>`fqn`
 

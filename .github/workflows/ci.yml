@@ -1,0 +1,228 @@
+---
+name: CI
+
+# Validate pull requests on creation and every update so broken changes
+# cannot be merged. The pipeline is only run for PRs authored by a
+# repository contributor, or after a contributor approves the PR. Configure
+# branch protection to require these checks.
+on:
+  pull_request:
+  pull_request_review:
+    types: [submitted]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: >-
+    ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}-${{ github.event_name }}
+  cancel-in-progress: true
+
+jobs:
+  # Runs for every event, but never receives secrets. It decides whether the
+  # secret-bearing pipeline may run: the PR author must be a repository
+  # contributor, or an approving reviewer must be one.
+  authorize:
+    name: Authorize pipeline
+    runs-on: ubuntu-latest
+    outputs:
+      trusted: ${{ steps.check.outputs.trusted }}
+    steps:
+      - name: Check PR author or approving reviewer
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
+          AUTHOR_ASSOCIATION: ${{ github.event.pull_request.author_association }}
+          REVIEW_STATE: ${{ github.event.review.state }}
+          REVIEW_ID: ${{ github.event.review.id }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+
+          trusted_associations='OWNER MEMBER COLLABORATOR'
+          is_trusted_association() {
+            case " ${trusted_associations} " in
+              *" $1 "*) return 0 ;;
+              *) return 1 ;;
+            esac
+          }
+
+          trusted=false
+          case "${EVENT_NAME}" in
+            workflow_dispatch)
+              # Only users with write access can dispatch a workflow.
+              trusted=true
+              ;;
+            pull_request)
+              if is_trusted_association "${AUTHOR_ASSOCIATION:-}"; then
+                trusted=true
+              fi
+              ;;
+            pull_request_review)
+              # Only an approval by a repository contributor unlocks the run.
+              # The webhook's review object does not include
+              # author_association, so look it up by review ID.
+              if [ "${REVIEW_STATE:-}" = 'approved' ]; then
+                association=''
+                association=$(gh api \
+                  "repos/${REPOSITORY}/pulls/${PR_NUMBER}/reviews" \
+                  --paginate \
+                  --jq ".[] | select(.id == ${REVIEW_ID}) | .author_association" \
+                  2>/dev/null) || association=''
+                # The review ID is unique; keep the first line if gh emitted
+                # more than one, and fail closed on an empty result.
+                association=${association%%$'\n'*}
+                if is_trusted_association "${association:-}"; then
+                  trusted=true
+                fi
+              fi
+              ;;
+          esac
+
+          echo "trusted=${trusted}" >> "${GITHUB_OUTPUT}"
+          echo "Pipeline authorized: ${trusted} (event: ${EVENT_NAME})"
+
+  spec:
+    name: Puppet ${{ matrix.puppet }}
+    needs: authorize
+    if: needs.authorize.outputs.trusted == 'true'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        puppet:
+          - '~> 8.0'
+          # Puppet 9 is not published on RubyGems yet, so it cannot be
+          # installed by this job. It is verified against the Puppet 9.1.4
+          # agent package from Puppet's protected repository; see
+          # CONTRIBUTING.md. Add '~> 9.0' here once the gem is published.
+    env:
+      PUPPET_GEM_VERSION: ${{ matrix.puppet }}
+      BUNDLE_WITHOUT: system_tests
+    steps:
+      # pull_request_review runs use the workflow from the default branch,
+      # so check out the PR head explicitly for every event.
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.3'
+          bundler-cache: true
+
+      - name: Run unit tests
+        run: bundle exec rake spec
+
+      - name: Validate manifests
+        run: bundle exec rake validate
+
+      - name: Lint manifests
+        run: bundle exec rake lint
+
+  # Puppet 9 is not published on RubyGems yet, so this job installs the
+  # agent from Puppet's protected package repository. The repository is
+  # authenticated with the FORGE_API_KEY secret from the "development"
+  # environment.
+  puppet9:
+    name: Puppet 9 agent
+    needs: authorize
+    if: needs.authorize.outputs.trusted == 'true'
+    runs-on: ubuntu-24.04
+    environment: development
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+
+      - name: Install Puppet 9 agent
+        env:
+          FORGE_API_KEY: ${{ secrets.FORGE_API_KEY }}
+        run: |
+          set -euo pipefail
+
+          # The test step runs PR code after this step. Do not leave the
+          # protected-repository credential on disk.
+          auth_file=/etc/apt/auth.conf.d/puppet.conf
+          cleanup() {
+            sudo rm -f "${auth_file}"
+          }
+          trap cleanup EXIT
+
+          if [ -z "${FORGE_API_KEY:-}" ]; then
+            echo "FORGE_API_KEY is not available in the development environment" >&2
+            exit 1
+          fi
+
+          curl -fsSL --retry 3 -o /tmp/puppet9-release.deb \
+            https://apt-puppetcore.puppet.com/public/puppet9-release-noble.deb
+          sudo dpkg -i /tmp/puppet9-release.deb
+
+          sudo tee "${auth_file}" >/dev/null <<EOF
+          machine apt-puppetcore.puppet.com
+            login forge-key
+            password ${FORGE_API_KEY}
+          EOF
+          sudo chmod 600 "${auth_file}"
+
+          sudo apt-get update -qq
+          sudo apt-get install -y puppet-agent
+
+          version=$(/opt/puppetlabs/puppet/bin/puppet --version)
+          echo "Puppet agent version: ${version}"
+          case "${version}" in
+            9.*) ;;
+            *)
+              echo "Expected Puppet 9, got ${version}" >&2
+              exit 1
+              ;;
+          esac
+
+          cleanup
+          trap - EXIT
+
+      - name: Install test gems for the agent Ruby
+        run: |
+          set -euo pipefail
+
+          gem_home="${RUNNER_TEMP}/puppet9-gems"
+          /opt/puppetlabs/puppet/bin/gem install --install-dir "${gem_home}" \
+            --no-document --no-wrappers \
+            rspec rspec-puppet rspec-puppet-facts facterdb deep_merge \
+            'mocha:<3' pathspec puppet-lint rspec-github
+
+          # RubyGems 4 cannot resolve these two against the agent's Puppet 9.
+          # All of their dependencies are installed above.
+          /opt/puppetlabs/puppet/bin/gem install --install-dir "${gem_home}" \
+            --no-document --no-wrappers --ignore-dependencies \
+            'puppetlabs-syntax:7.2.1' 'puppetlabs_spec_helper:9.0.1'
+
+          echo "GEM_HOME=${gem_home}" >> "${GITHUB_ENV}"
+          echo "GEM_PATH=${gem_home}:$(/opt/puppetlabs/puppet/bin/gem env gempath)" >> "${GITHUB_ENV}"
+
+      - name: Prepare module fixtures
+        run: |
+          set -euo pipefail
+
+          mkdir -p spec/fixtures/modules spec/fixtures/manifests
+          ln -sfn "${GITHUB_WORKSPACE}" spec/fixtures/modules/munin
+          : > spec/fixtures/manifests/site.pp
+
+          /opt/puppetlabs/puppet/bin/puppet module install puppetlabs-stdlib \
+            --version 10.2.0 \
+            --target-dir spec/fixtures/modules \
+            --ignore-dependencies
+
+      - name: Run unit tests
+        run: |
+          set -euo pipefail
+
+          rspec_exe=$(ls -d "${GEM_HOME}"/gems/rspec-core-*/exe/rspec | tail -1)
+          /opt/puppetlabs/puppet/bin/ruby "${rspec_exe}" spec/classes spec/defines

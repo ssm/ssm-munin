@@ -1,14 +1,6 @@
-# Puppet module ssm-munin
+# Puppet module ghstwhl-munin
 
-[![Puppet Forge](https://img.shields.io/puppetforge/v/ssm/munin.svg)](https://forge.puppetlabs.com/ssm/munin)
-[![Build Status](https://travis-ci.org/ssm/ssm-munin.png?branch=master)](https://travis-ci.org/ssm/ssm-munin)
-
-- [Puppet module ssm-munin](#puppet-module-ssm-munin)
-  - [Overview](#overview)
-  - [Module Description](#module-description)
-  - [Setup](#setup)
-    - [Setup requirements](#setup-requirements)
-  - [Usage](#usage)
+[![Puppet Forge](https://img.shields.io/puppetforge/v/ghstwhl/munin.svg)](https://forge.puppet.com/modules/ghstwhl/munin)
 
 ## Overview
 
@@ -21,51 +13,60 @@ node using the `munin::node` class, and can install, configure and manage munin
 plugins using the `munin::plugin` defined type.
 
 Munin nodes are automatically exported by the munin nodes, and collected on the
-munin master. (Requires puppetdb)
+munin master. (Requires PuppetDB.)
+
+## Supported platforms
+
+* Puppet 8 and 9
+* Ubuntu 24.04 and 26.04
+* Debian 12 and 13
+* FreeBSD 14 and 15
+* Arch Linux (rolling)
+* DragonFly BSD 6.2 and 6.4
+
+CentOS, Red Hat Enterprise Linux and Oracle Linux are no longer supported.
 
 ## Setup
 
-Add the Classify all nodes with `munin::node`, and classify at least one node
-with `munin::master`. Use the `munin::plugin` defined type to control plugin
+Classify all nodes with `munin::node`, and classify at least one node with
+`munin::master`. Use the `munin::plugin` defined type to control plugin
 installation and configuration.
 
 ### Setup requirements
 
-Munin should be available in most distributions. For RedHat OS Family, you need
-to install the EPEL source.
+Munin should be available in the supported distributions' package
+repositories.
 
 The `munin::master` class does not manage any web server configuration. The
 munin package installed might add some.
 
-If your munin master is not on the same host as the munin node, you need to use
-the `allow` parameter on the `munin::node` class.
+The munin node only accepts connections from the local host by default. If
+your munin master is on a different host, add its addresses to the `allow`
+parameter of `munin::node`.
 
 ## Usage
 
 On each node, include the `munin::node` class. This will install munin-node,
-and export a node definition to the Puppet DB that puppet will collect on the
-munin server.
+and export a node definition to PuppetDB that Puppet will collect on the munin
+server.
 
 Use the `allow` parameter to permit the munin server to connect. In this
 example, `192.0.2.1` and `2001:db8::1` are the IP addresses of the munin
 server.
 
 ```puppet
-class {'munin::node':
+class { 'munin::node':
   allow => ['192.0.2.1', '2001:db8::1'],
 }
 ```
 
 On the munin server, include the `munin::master` class. This will collect the
-node definitions from Puppet DB and configure munin to connect to nodes to
+node definitions from PuppetDB and configure munin to connect to nodes to
 collect metrics.
 
 To define additional nodes to collect metrics from, use the
-`munin::master::node_definition` defined resource type.
-
-You can define a set of node definitions for the `node_definitions` parameter
-to the `munin::master` class. Defined in Hiera with YAML it may look something
-like this:
+`munin::master::node_definition` defined resource type, or pass a
+`node_definitions` hash to `munin::master`.
 
 ```yaml
 ---
@@ -80,5 +81,16 @@ munin::master::node_definitions:
       - load.load.predict 86400,12
 ```
 
-For advanced usage and additional examples, see the [ssm-munin
-reference](REFERENCE.md).
+For advanced usage and additional examples, see the
+[reference](REFERENCE.md).
+
+## Development
+
+Install the dependencies and run the test suite:
+
+```sh
+bundle install
+bundle exec rake spec
+```
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for more details.

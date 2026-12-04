@@ -44,9 +44,12 @@ munin::node::service_ensure: 'running'
 munin::node::host_name: "%{trusted.certname}"
 munin::node::bind_address: '*'
 munin::node::bind_port: 4949
-munin::node::allow: []
+# Only allow the local host by default. Remote munin masters must be
+# granted access explicitly.
+munin::node::allow:
+  - '127.0.0.1'
+  - '::1'
 munin::node::nodeconfig: []
 munin::node::log_file: 'munin-node.log'
 munin::node::log_destination: 'file'
 munin::node::syslog_facility: :undef
-munin::node::timeout: :undef

@@ -1,32 +1,17 @@
 require 'spec_helper'
 
-t_conf_dir = {}
-t_conf_dir.default = '/etc/munin'
-t_conf_dir['Solaris'] = '/opt/local/etc/munin'
-t_conf_dir['FreeBSD'] = '/usr/local/etc/munin'
-
-t_share_dir = {}
-t_share_dir.default = '/usr/share/munin'
-t_share_dir['Solaris'] = '/opt/local/share/munin'
-t_share_dir['FreeBSD'] = '/usr/local/share/munin'
-t_share_dir['Archlinux'] = '/usr/lib/munin'
-
 describe 'munin::plugin', type: 'define' do
   let(:title) { 'testplugin' }
 
-  on_supported_os.each do |os, facts|
-    # Avoid testing on distributions similar to RedHat and Debian
-    next if %r{^(ubuntu|centos|scientific|oraclelinux)-}.match?(os)
-
+  on_supported_os(hardwaremodels: ['x86_64', 'amd64']).each do |os, os_facts|
     context "on #{os}" do
-      let(:facts) do
-        facts
-      end
+      let(:facts) { os_facts }
 
-      conf_dir = t_conf_dir[facts[:osfamily]]
-      plugin_share_dir = "#{t_share_dir[facts[:osfamily]]}/plugins"
+      let(:conf_dir) { os_data[:config_root] }
+      let(:plugin_share_dir) { os_data[:plugin_share_dir] }
 
       context 'with no parameters' do
+        it { is_expected.to compile.with_all_deps }
         it { is_expected.not_to contain_file("#{conf_dir}/plugins/testplugin") }
         it do
           is_expected.to contain_file("#{conf_dir}/plugin-conf.d/testplugin.conf")
@@ -136,11 +121,22 @@ describe 'munin::plugin', type: 'define' do
         it do
           is_expected.to contain_file("#{conf_dir}/plugin-conf.d/testplugin.conf")
             .with_ensure('present')
-            .with_content(%r{env.rootdn})
+            .with_content(%r{^\[slapd_\*\]$})
+            .with_content(%r{env\.rootdn})
         end
         it do
           expect { is_expected.to contain_file("#{conf_dir}/plugins/testplugin") }
             .to raise_error("expected that the catalogue would contain File[#{conf_dir}/plugins/testplugin]")
+        end
+      end
+
+      context 'with config => undef' do
+        let(:params) { { config: :undef } }
+
+        it { is_expected.to compile.with_all_deps }
+        it do
+          is_expected.to contain_file("#{conf_dir}/plugin-conf.d/testplugin.conf")
+            .with_ensure('absent')
         end
       end
 
@@ -154,6 +150,37 @@ describe 'munin::plugin', type: 'define' do
           is_expected.to contain_file("#{conf_dir}/plugins/testplugin")
             .with_ensure('link')
             .with_target('/full/path/to/testplugin')
+        end
+      end
+
+      context 'with ensure=present and no source or content' do
+        let(:params) { { ensure: 'present' } }
+
+        it do
+          expect { catalogue }.to raise_error(Puppet::Error, %r{'source' or 'content' is required})
+        end
+      end
+
+      context 'with ensure=link and source' do
+        let(:params) do
+          { ensure: 'link',
+            source: 'puppet:///modules/munin/plugins/testplugin' }
+        end
+
+        it do
+          expect { catalogue }.to raise_error(Puppet::Error, %r{'source' and 'content' cannot be combined with ensure => link})
+        end
+      end
+
+      context 'with ensure=present and target' do
+        let(:params) do
+          { ensure: 'present',
+            content: 'test',
+            target: '/full/path/to/testplugin' }
+        end
+
+        it do
+          expect { catalogue }.to raise_error(Puppet::Error, %r{'target' can only be used with ensure => link})
         end
       end
     end

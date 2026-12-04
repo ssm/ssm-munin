@@ -15,18 +15,18 @@
 # @param masterconfig [Array[String]] List of lines used for
 #   configuring the master when connecting to this node
 #
-# @param mastername [String] The name of the munin master which will
-#   collect these exported munin nodes.  This is used for tagging the
-#   exported resources.
+# @param mastername [Optional[String]] The name of the munin master
+#   which will collect these exported munin nodes. This is used for
+#   tagging the exported resources.
 #
-# @param node_definitions [Hash] A hash of extra
+# @param node_definitions [Hash[String, Hash]] A hash of extra
 #   Munin::Master::Node_definitions to export from this node
 class munin::node::export (
-  $address,
-  $fqn,
-  $masterconfig,
-  $mastername,
-  $node_definitions = {},
+  String $address,
+  String $fqn,
+  Array[String] $masterconfig,
+  Optional[String] $mastername = undef,
+  Hash[String, Hash] $node_definitions = {},
 ) {
   Munin::Master::Node_definition {
     mastername => $mastername,
@@ -36,7 +36,9 @@ class munin::node::export (
     address => $address,
     config  => $masterconfig,
   }
-  if ! empty($node_definitions) {
-    create_resources('@@munin::master::node_definition', $node_definitions)
+  $node_definitions.each |String $node_name, Hash $node_params| {
+    @@munin::master::node_definition { $node_name:
+      * => $node_params,
+    }
   }
 }

@@ -22,13 +22,33 @@
 # @param mastername
 #
 #   The name of the munin master server which will collect the node
-#   definition. This is used when exporting and collecting
-#   **munin::master::node_definition** resources between hosts.
+#   definition. This parameter is retained for compatibility with
+#   exported resources; it does not affect the generated configuration
+#   file. Tagging is handled by **munin::node::export**.
 #
 # @param config
 #
 #   An array of configuration lines to be added to the node
 #   definition.
+#
+# @param config_root
+#
+#   The root directory of the munin master configuration. Defaults to
+#   the value in the module data; **munin::master** passes its own
+#   value when creating static node definitions. Exported definitions
+#   are evaluated on the master and use the module data, so set
+#   `munin::master::config_root` in Hiera if you override it.
+#
+# @param file_group
+#
+#   The group name for the generated configuration file. Defaults to
+#   the value in the module data.
+#
+# @param require_file
+#
+#   Path of a managed directory the generated file should depend on.
+#   **munin::master** uses this to order node definitions after
+#   `munin-conf.d`.
 #
 # @param fqn
 #
@@ -61,13 +81,14 @@
 #
 define munin::master::node_definition (
   String $address,
-  Optional[String] $mastername='',
-  Array[String] $config= [],
+  Optional[String] $mastername = '',
+  Array[String] $config = [],
   String $fqn = $title,
+  Stdlib::Absolutepath $config_root = lookup('munin::master::config_root', Stdlib::Absolutepath),
+  String $file_group = lookup('munin::master::file_group', String),
+  Optional[Stdlib::Absolutepath] $require_file = undef,
 ) {
-  $config_root = lookup('munin::master::config_root', Stdlib::Absolutepath)
-
-  $filename=sprintf('%s/munin-conf.d/node.%s.conf',
+  $filename = sprintf('%s/munin-conf.d/node.%s.conf',
     $config_root,
   regsubst($name, '[^[:alnum:]\.]', '_', 'IG'))
 
@@ -77,7 +98,20 @@ define munin::master::node_definition (
     'config'  => $config,
   }
 
+  $file_params = {
+    'owner'   => 'root',
+    'group'   => $file_group,
+    'mode'    => '0644',
+    'content' => epp('munin/master/node.definition.conf.epp', $template_vars),
+  }
+
+  $file_params_with_require = if $require_file {
+    $file_params + { 'require' => File[$require_file] }
+  } else {
+    $file_params
+  }
+
   file { $filename:
-    content => epp('munin/master/node.definition.conf.epp', $template_vars ),
+    * => $file_params_with_require,
   }
 }

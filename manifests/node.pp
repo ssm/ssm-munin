@@ -15,9 +15,9 @@
 #
 # @param allow
 #
-# List of IPv4 and IPv6 addresses and networks to allow remote munin masters
-# to connect. By default, the munin node only permits connections from
-# the local host.
+#   List of IPv4 and IPv6 addresses and networks to allow remote munin
+#   masters to connect. By default, the munin node only permits
+#   connections from the local host (127.0.0.1 and ::1).
 #
 # @param config_root
 #
@@ -29,13 +29,13 @@
 #
 # @param host_name
 #
-#   The host name munin node identifies as. Defaults to the $::fqdn
-#   fact.
+#   The host name munin node identifies as. Defaults to the trusted
+#   certname of the node.
 #
 # @param log_dir
 #
 #   The log directory for the munin node process. Defaults change
-#   according to osfamily, see munin::params::node for details.
+#   according to osfamily, see the module data for details.
 #
 # @param log_file
 #
@@ -95,7 +95,7 @@
 #
 # @param plugins
 #
-#   A hash used by create_resources to create munin::plugin instances.
+#   A hash used to create **munin::plugin** instances.
 #
 # @param address
 #
@@ -126,6 +126,11 @@
 #   The UNIX group name owning the configuration files, log files,
 #   etc.
 #
+# @param plugin_share_dir
+#
+#   Directory containing the packaged munin plugins. Used when
+#   **munin::plugin** creates links to packaged plugins.
+#
 # @param timeout
 #
 #   Set the global plugin runtime timeout for this node. Defaults to
@@ -133,19 +138,19 @@
 #
 class munin::node (
   String                          $address,
-  Array                           $allow,
+  Array[String]                   $allow,
   Variant[Enum['*'],Stdlib::Host] $bind_address,
   Stdlib::Port                    $bind_port,
   Stdlib::Absolutepath            $config_root,
   Stdlib::Host                    $host_name,
   Stdlib::Absolutepath            $log_dir,
   String                          $log_file,
-  Array                           $masterconfig,
+  Array[String]                   $masterconfig,
   Optional[String]                $mastergroup,
   Optional[Stdlib::Host]          $mastername,
-  Array                           $nodeconfig,
+  Array[String]                   $nodeconfig,
   String                          $package_name,
-  Hash                            $plugins,
+  Hash[String, Hash]              $plugins,
   Stdlib::Absolutepath            $plugin_share_dir,
   Boolean                         $purge_configs,
   Enum['running','stopped']       $service_ensure,
@@ -161,7 +166,7 @@ class munin::node (
         'authpriv','ftp','cron','local0','local1','local2','local3','local4',
         'local5','local6','local7'
   ]]] $syslog_facility,
-  Optional[Integer[0]] $timeout         = $munin::params::node::timeout, # Integer?
+  Optional[Integer[0]] $timeout         = undef,
 ) {
   case $log_destination {
     'file': {
@@ -183,9 +188,6 @@ class munin::node (
     $fqn = $host_name
   }
 
-  if $service_ensure { $_service_ensure = $service_ensure }
-  else { $_service_ensure = undef }
-
   # Defaults
   File {
     ensure => present,
@@ -199,7 +201,7 @@ class munin::node (
   }
 
   service { $service_name:
-    ensure  => $_service_ensure,
+    ensure  => $service_ensure,
     enable  => true,
     require => Package[$package_name],
   }
@@ -223,7 +225,11 @@ class munin::node (
   }
 
   # Generate plugin resources from hiera or class parameter.
-  create_resources(munin::plugin, $plugins, {})
+  $plugins.each |String $plugin_name, Hash $plugin_params| {
+    munin::plugin { $plugin_name:
+      * => $plugin_params,
+    }
+  }
 
   # Purge unmanaged plugins and plugin configuration files.
   if $purge_configs {

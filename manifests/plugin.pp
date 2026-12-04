@@ -97,6 +97,18 @@ define munin::plugin (
 ) {
   include munin::node
 
+  $config_lines = pick($config, [])
+
+  if $ensure == 'present' and $source == undef and $content == undef {
+    fail("munin::plugin[${title}]: 'source' or 'content' is required with ensure => present")
+  }
+  if $ensure == 'link' and ($source != undef or $content != undef) {
+    fail("munin::plugin[${title}]: 'source' and 'content' cannot be combined with ensure => link")
+  }
+  if $ensure == 'present' and $target != '' {
+    fail("munin::plugin[${title}]: 'target' can only be used with ensure => link")
+  }
+
   $plugin_share_dir = $munin::node::plugin_share_dir
   $node_config_root = $munin::node::config_root
   $node_package_name = $munin::node::package_name
@@ -134,10 +146,10 @@ define munin::plugin (
     }
   }
 
-  if ! $config.empty {
+  if ! $config_lines.empty {
     $config_ensure = $ensure ? {
-      'absent'=> absent,
-      default => present,
+      'absent' => absent,
+      default  => present,
     }
   } else {
     $config_ensure = absent
@@ -162,7 +174,7 @@ define munin::plugin (
     content => epp("${module_name}/plugin_conf.epp",
       {
         'label'  => $config_label,
-        'config' => $config,
+        'config' => $config_lines,
       },
     ),
   }

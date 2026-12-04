@@ -1,5 +1,9 @@
 # frozen_string_literal: true
 
+# Local FacterDB fixtures for OS releases that facterdb does not ship yet.
+# Must be set before rspec-puppet-facts loads the FacterDB.
+ENV['FACTERDB_SEARCH_PATHS'] = File.expand_path(File.join(__dir__, 'fixtures', 'facts'))
+
 RSpec.configure do |c|
   c.mock_with :rspec
 end
@@ -8,6 +12,8 @@ require 'puppetlabs_spec_helper/module_spec_helper'
 require 'rspec-puppet-facts'
 
 require 'spec_helper_local' if File.file?(File.join(File.dirname(__FILE__), 'spec_helper_local.rb'))
+
+Dir[File.expand_path(File.join(__dir__, 'support', '**', '*.rb'))].sort.each { |f| require f }
 
 include RspecPuppetFacts
 
@@ -39,15 +45,19 @@ end
 
 RSpec.configure do |c|
   c.default_facts = default_facts
+  # Pin the facterdb data set so the test matrix does not change when the
+  # installed Facter version changes. Local fixtures in spec/fixtures/facts
+  # use this version as well.
+  c.default_facter_version = '4.10'
   c.before :each do
     # set to strictest setting for testing
     # by default Puppet runs at warning level
-    Puppet.settings[:strict] = :warning
-    Puppet.settings[:strict_variables] = true
+    Puppet.settings[:strict] = :warning if Puppet.settings.respond_to?(:setting) && Puppet.settings.setting(:strict)
+    Puppet.settings[:strict_variables] = true if Puppet.settings.respond_to?(:setting) && Puppet.settings.setting(:strict_variables)
   end
   c.filter_run_excluding(bolt: true) unless ENV['GEM_BOLT']
   c.after(:suite) do
-    RSpec::Puppet::Coverage.report!(0)
+    RSpec::Puppet::Coverage.report!(100)
   end
 
   # Filter backtrace noise
@@ -72,4 +82,4 @@ def ensure_module_defined(module_name)
   end
 end
 
-# 'spec_overrides' from sync.yml will appear below this line
+# Local spec overrides can be placed below this line.

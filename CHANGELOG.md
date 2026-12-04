@@ -5,6 +5,63 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.0] - 2026-12-04
+
+### Changed
+- Renamed the module from `ssm-munin` to `ghstwhl-munin`; the publisher is now
+  `ghstwhl` and the project page is
+  <https://github.com/ghstwhl/ghstwhl-munin>.
+- Raised the supported Puppet range to `8.0.0` through `9.x`
+  (`>= 8.0.0 < 10.0.0`).
+- Updated the supported platform matrix:
+  - Ubuntu 24.04 and 26.04.
+  - Debian 12 and 13.
+  - FreeBSD 14 and 15.
+  - Arch Linux (rolling) and DragonFly BSD 6.2 and 6.4.
+  - Ubuntu releases before 24.04, Debian releases before 12 and FreeBSD
+    releases before 14 are no longer supported.
+- Replaced `create_resources` with native resource iteration.
+- `munin::plugin` now rejects `ensure => present` without `source` or
+  `content`, rejects combining `ensure => link` with `source` or `content`,
+  and rejects combining `ensure => present` with `target`.
+- `munin::plugin` now accepts `config => undef`.
+- `munin::master` now manages `config_root` and passes it to static node
+  definitions, so a custom `config_root` works consistently.
+- `munin::master::node_definition` accepts `config_root` and `file_group`
+  parameters.
+- Parameter types were tightened (for example `Array[String]` for `allow`,
+  `masterconfig` and `nodeconfig`, and `Hash[String, Hash]` for plugin and
+  node definition hashes).
+
+### Removed
+- CentOS support. CentOS went evil.
+- Red Hat Enterprise Linux and Oracle Linux support. They went evil as well.
+
+### Fixed
+- `munin::node` now only allows connections from the local host (127.0.0.1
+  and ::1) by default, matching the documentation. Previously the generated
+  configuration had no access control at all and accepted connections from
+  any host.
+- `munin-conf.d` is now created with mode 0755 instead of inheriting 0644,
+  which made it unreadable for the `munin` user and CGI processes.
+- Removed a reference to the deleted `munin::params::node` class from the
+  `timeout` default.
+- Node definition files are no longer written to a different directory when
+  `munin::master`'s `config_root` is overridden.
+
+### Added
+- Unit tests covering every class and defined type on the supported OS
+  matrix, local fact fixtures for releases not yet covered by facterdb, and a
+  100% resource coverage gate.
+- GitHub Actions CI, including a Puppet 9 agent job authenticated to Puppet's
+  protected package repository with the `FORGE_API_KEY` secret from the
+  `development` environment. The pipeline only runs for pull requests
+  authored by a repository contributor, approved by one, or started manually
+  by a user with write access.
+- The full unit suite was verified against Puppet 9.1.4 from the Puppet 9
+  agent package, and the module was compiled with the p9 control repo's
+  stdlib 10.2.0 under Puppet 9. See CONTRIBUTING.md for the procedure.
+
 ## [0.5.0] - 2024-09-16
 
 ### Added
@@ -275,7 +332,8 @@ A few pull requests
 
 Initial release
 
-[unreleased]: https://github.com/ssm/ssm-munin/compare/0.4.0...main
+[unreleased]: https://github.com/ghstwhl/ghstwhl-munin/compare/1.0.0...main
+[1.0.0]: https://github.com/ghstwhl/ghstwhl-munin/compare/0.5.0...1.0.0
 [0.4.0]: https://github.com/ssm/ssm-munin/compare/0.3.0...0.4.0
 [0.3.0]: https://github.com/ssm/ssm-munin/compare/0.2.0...0.3.0
 [0.2.0]: https://github.com/ssm/ssm-munin/compare/0.1.0...0.2.0

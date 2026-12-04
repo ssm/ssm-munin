@@ -1,21 +1,11 @@
 require 'spec_helper'
 
-t_conf_dir = {}
-t_conf_dir.default = '/etc/munin'
-t_conf_dir['Solaris'] = '/opt/local/etc/munin'
-t_conf_dir['FreeBSD'] = '/usr/local/etc/munin'
-
 describe 'munin::plugin' do
   let(:title) { 'testplugin' }
 
-  on_supported_os.each do |os, facts|
-    # Avoid testing on distributions similar to RedHat and Debian
-    next if %r{^(ubuntu|centos|scientific|oraclelinux)-}.match?(os)
-
+  on_supported_os(hardwaremodels: ['x86_64', 'amd64']).each do |os, os_facts|
     context "on #{os}" do
-      let(:facts) { facts }
-
-      conf_dir = t_conf_dir[facts[:osfamily]]
+      let(:facts) { os_facts }
 
       context 'with config_label unset, label should be set to title' do
         let(:params) do
@@ -23,7 +13,7 @@ describe 'munin::plugin' do
         end
 
         it do
-          is_expected.to contain_file("#{conf_dir}/plugin-conf.d/testplugin.conf")
+          is_expected.to contain_file("#{os_data[:config_root]}/plugin-conf.d/testplugin.conf")
             .with_content(%r{^\[testplugin\]$})
         end
       end
@@ -34,7 +24,7 @@ describe 'munin::plugin' do
         end
 
         it do
-          is_expected.to contain_file("#{conf_dir}/plugin-conf.d/testplugin.conf")
+          is_expected.to contain_file("#{os_data[:config_root]}/plugin-conf.d/testplugin.conf")
             .with_content(%r{^\[foo_\]$})
         end
       end

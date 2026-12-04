@@ -18,9 +18,9 @@ t_extra_nodes = {
 }
 
 describe 'munin::node::export' do
-  on_supported_os.each do |os, facts|
+  on_supported_os(hardwaremodels: ['x86_64', 'amd64']).each do |os, os_facts|
     context "on #{os}" do
-      let(:facts) { facts }
+      let(:facts) { os_facts }
       let(:params) { t_params }
 
       it { is_expected.to compile.with_all_deps }
@@ -34,10 +34,21 @@ describe 'munin::node::export' do
           .with_mastername(t_params[:mastername])
           .with_tag(["munin::master::#{t_params[:mastername]}"])
       end
+
+      context 'without a mastername' do
+        let(:params) { t_params.merge(mastername: :undef) }
+
+        it { is_expected.to compile.with_all_deps }
+        it do
+          expect(exported_resources).to contain_munin__master__node_definition(t_params[:fqn])
+            .without_mastername(nil)
+            .with_tag('munin::master::')
+        end
+      end
     end
 
     context "on #{os} with extra nodes" do
-      let(:facts) { facts }
+      let(:facts) { os_facts }
       let(:params) { t_params.merge(node_definitions: t_extra_nodes) }
 
       it { is_expected.to compile.with_all_deps }

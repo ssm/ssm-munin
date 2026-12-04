@@ -31,7 +31,7 @@ Please provide steps for reproducing the issue.
 Example:
 
 1. Use puppet version X on OS Y
-1. Install module with `puppet module install ssm/munin`
+1. Install module with `puppet module install ghstwhl/munin`
 1. Run `puppet apply bug.pp` with the following manifest:
 
 ```puppet
